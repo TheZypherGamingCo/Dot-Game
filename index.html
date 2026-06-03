@@ -19,7 +19,6 @@
     #game-wrap {
       width: 100vw;
       height: 100dvh;
-      background: #000;
       position: relative;
       overflow: hidden;
       user-select: none;
@@ -28,13 +27,27 @@
       position: absolute;
       width: 32px;
       height: 32px;
-      background: #fff;
       border-radius: 50%;
       transform: translate(-50%, -50%);
       cursor: pointer;
       transition: transform 0.08s;
     }
     #dot:active { transform: translate(-50%, -50%) scale(0.85); }
+
+    /* halo ring */
+    .halo {
+      position: absolute;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      transform: translate(-50%, -50%) scale(1);
+      pointer-events: none;
+      animation: haloAnim 0.5s ease-out forwards;
+    }
+    @keyframes haloAnim {
+      0%   { width: 32px; height: 32px; opacity: 1; }
+      100% { width: 80px; height: 80px; opacity: 0; }
+    }
+
     #hud {
       position: absolute;
       top: 20px;
@@ -47,13 +60,24 @@
     .hud-block { display: flex; flex-direction: column; gap: 2px; }
     .hud-label { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 0.08em; text-transform: uppercase; }
     .hud-value { font-size: 24px; font-weight: 500; color: #fff; font-family: monospace; }
+    #best-wrap {
+      position: absolute;
+      top: 78px;
+      left: 0; right: 0;
+      text-align: center;
+      pointer-events: none;
+    }
+    #best-label { font-size: 11px; color: rgba(255,255,255,0.3); letter-spacing: 0.08em; text-transform: uppercase; }
+    #best-value { font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.4); font-family: monospace; }
+
     #timer-bar-wrap {
       position: absolute;
       bottom: 0; left: 0; right: 0;
       height: 4px;
       background: rgba(255,255,255,0.12);
     }
-    #timer-bar { height: 100%; background: #fff; width: 100%; transition: background 0.2s; }
+    #timer-bar { height: 100%; width: 100%; transition: background 0.2s; }
+
     #overlay {
       position: absolute;
       inset: 0;
@@ -66,10 +90,24 @@
     }
     #overlay h1 { color: #fff; font-size: 22px; font-weight: 500; }
     #overlay .big { font-size: 56px; font-weight: 500; color: #fff; font-family: monospace; margin: 4px 0; }
-    #overlay .sub { font-size: 14px; color: rgba(255,255,255,0.45); margin-bottom: 8px; }
+    #overlay .sub { font-size: 14px; color: rgba(255,255,255,0.45); margin-bottom: 4px; }
+    #overlay .best-notice { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+
+    /* colour picker */
+    #colour-section { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0 4px; }
+    #colour-section .pick-label { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 0.08em; text-transform: uppercase; }
+    #colour-options { display: flex; gap: 12px; }
+    .colour-btn {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .colour-btn:hover { transform: scale(1.15); }
+    .colour-btn.selected { border-color: #fff; transform: scale(1.2); }
+
     #start-btn {
-      background: #fff;
-      color: #000;
       border: none;
       border-radius: 999px;
       padding: 12px 36px;
@@ -77,16 +115,18 @@
       font-weight: 500;
       cursor: pointer;
       margin-top: 8px;
+      color: #000;
     }
-    #start-btn:active { background: #ddd; }
+    #start-btn:active { opacity: 0.85; }
+
     .flash {
       position: absolute;
       inset: 0;
-      background: rgba(255,255,255,0.15);
       pointer-events: none;
       animation: flashFade 0.18s ease-out forwards;
     }
-    @keyframes flashFade { from { opacity:1 } to { opacity:0 } }
+    @keyframes flashFade { from { opacity:0.18 } to { opacity:0 } }
+
     #pts-pop {
       position: absolute;
       font-size: 20px;
@@ -115,45 +155,92 @@
     </div>
   </div>
 
+  <div id="best-wrap">
+    <div id="best-label">Best</div>
+    <div id="best-value">—</div>
+  </div>
+
   <div id="dot" style="display:none"></div>
   <div id="pts-pop"></div>
   <div id="timer-bar-wrap"><div id="timer-bar"></div></div>
 
   <div id="overlay">
     <h1>Dot.</h1>
-    <p class="sub">Tap the dot before time runs out</p>
+    <p class="sub" id="tagline">Tap the dot before time runs out</p>
     <div class="big" id="final-score" style="display:none"></div>
     <p class="sub" id="final-sub" style="display:none"></p>
+    <p class="best-notice" id="new-best" style="display:none">🏆 New best!</p>
+
+    <div id="colour-section">
+      <span class="pick-label">Colour</span>
+      <div id="colour-options">
+        <div class="colour-btn selected" data-idx="0" style="background:#ffffff" title="White"></div>
+        <div class="colour-btn" data-idx="1" style="background:#5b9cf6" title="Blue"></div>
+        <div class="colour-btn" data-idx="2" style="background:#f97316" title="Orange"></div>
+      </div>
+    </div>
+
     <button id="start-btn">Play</button>
   </div>
 </div>
 
 <script>
-  const wrap = document.getElementById('game-wrap');
-  const dot = document.getElementById('dot');
-  const overlay = document.getElementById('overlay');
-  const startBtn = document.getElementById('start-btn');
+  const THEMES = [
+    { dot: '#ffffff', bar: '#ffffff', barMid: '#f5c47a', barLow: '#f07c7c', flash: 'rgba(255,255,255,0.15)', halo: '#ffffff', btn: '#ffffff' },
+    { dot: '#5b9cf6', bar: '#5b9cf6', barMid: '#93c5fd', barLow: '#f07c7c', flash: 'rgba(91,156,246,0.2)',  halo: '#5b9cf6', btn: '#5b9cf6' },
+    { dot: '#f97316', bar: '#f97316', barMid: '#fdba74', barLow: '#f07c7c', flash: 'rgba(249,115,22,0.2)',  halo: '#f97316', btn: '#f97316' },
+  ];
+  let themeIdx = parseInt(localStorage.getItem('dotTheme') || '0');
+
+  const wrap      = document.getElementById('game-wrap');
+  const dot       = document.getElementById('dot');
+  const overlay   = document.getElementById('overlay');
+  const startBtn  = document.getElementById('start-btn');
   const scoreDisp = document.getElementById('score-disp');
-  const timeDisp = document.getElementById('time-disp');
-  const streakDisp = document.getElementById('streak-disp');
-  const timerBar = document.getElementById('timer-bar');
-  const finalScore = document.getElementById('final-score');
-  const finalSub = document.getElementById('final-sub');
-  const ptsPop = document.getElementById('pts-pop');
+  const timeDisp  = document.getElementById('time-disp');
+  const streakDisp= document.getElementById('streak-disp');
+  const timerBar  = document.getElementById('timer-bar');
+  const finalScore= document.getElementById('final-score');
+  const finalSub  = document.getElementById('final-sub');
+  const newBest   = document.getElementById('new-best');
+  const bestValue = document.getElementById('best-value');
+  const ptsPop    = document.getElementById('pts-pop');
+  const tagline   = document.getElementById('tagline');
 
   let score = 0, streak = 0, timeLimit = 5.0, startTime, rafId, running = false;
   const EDGE = 40;
 
-  function getRand(min, max) { return Math.random() * (max - min) + min; }
+  let bestScore = parseInt(localStorage.getItem('dotBest') || '0');
+  bestValue.textContent = bestScore > 0 ? bestScore : '—';
 
-  function placeDot() {
-    const W = wrap.clientWidth, H = wrap.clientHeight;
-    dot.style.left = getRand(EDGE, W - EDGE) + 'px';
-    dot.style.top = getRand(EDGE + 60, H - EDGE - 20) + 'px';
-    dot.style.display = 'block';
+  function applyTheme(idx) {
+    themeIdx = idx;
+    const t = THEMES[idx];
+    dot.style.background = t.dot;
+    startBtn.style.background = t.btn;
+    startBtn.style.color = idx === 0 ? '#000' : '#000';
+    document.querySelectorAll('.colour-btn').forEach(b => b.classList.toggle('selected', parseInt(b.dataset.idx) === idx));
+    localStorage.setItem('dotTheme', idx);
   }
 
+  document.querySelectorAll('.colour-btn').forEach(btn => {
+    btn.addEventListener('click', () => applyTheme(parseInt(btn.dataset.idx)));
+  });
+
+  applyTheme(themeIdx);
+
+  function getRand(min, max) { return Math.random() * (max - min) + min; }
   function calcTimeLimit() { return Math.max(1.0, 5.0 - streak * 0.18); }
+
+  function showHalo(x, y) {
+    const h = document.createElement('div');
+    h.className = 'halo';
+    h.style.left = x + 'px';
+    h.style.top = y + 'px';
+    h.style.borderColor = THEMES[themeIdx].halo;
+    wrap.appendChild(h);
+    setTimeout(() => h.remove(), 520);
+  }
 
   function showPointsPop(pts, x, y) {
     ptsPop.textContent = '+' + pts;
@@ -169,14 +256,22 @@
     });
   }
 
+  function placeDot() {
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    dot.style.left = getRand(EDGE, W - EDGE) + 'px';
+    dot.style.top  = getRand(EDGE + 60, H - EDGE - 20) + 'px';
+    dot.style.display = 'block';
+  }
+
   function tick(ts) {
     if (!running) return;
-    const elapsed = (ts - startTime) / 1000;
+    const elapsed   = (ts - startTime) / 1000;
     const remaining = timeLimit - elapsed;
-    const frac = Math.max(0, remaining / timeLimit);
-    timeDisp.textContent = Math.max(0, remaining).toFixed(1);
-    timerBar.style.width = (frac * 100) + '%';
-    timerBar.style.background = frac > 0.4 ? '#fff' : frac > 0.2 ? '#f5c47a' : '#f07c7c';
+    const frac      = Math.max(0, remaining / timeLimit);
+    const t         = THEMES[themeIdx];
+    timeDisp.textContent   = Math.max(0, remaining).toFixed(1);
+    timerBar.style.width   = (frac * 100) + '%';
+    timerBar.style.background = frac > 0.4 ? t.bar : frac > 0.2 ? t.barMid : t.barLow;
     if (remaining <= 0) { endGame(); return; }
     rafId = requestAnimationFrame(tick);
   }
@@ -192,17 +287,19 @@
     e.stopPropagation();
     if (!running) return;
     cancelAnimationFrame(rafId);
-    const now = performance.now();
-    const elapsed = (now - startTime) / 1000;
+    const elapsed   = (performance.now() - startTime) / 1000;
     const remaining = Math.max(0, timeLimit - elapsed);
-    const pts = Math.max(1, Math.round(remaining));
+    const pts       = Math.max(1, Math.round(remaining));
     streak++;
     score += pts;
-    scoreDisp.textContent = score;
+    scoreDisp.textContent  = score;
     streakDisp.textContent = streak;
-    showPointsPop(pts, parseFloat(dot.style.left), parseFloat(dot.style.top));
+    const x = parseFloat(dot.style.left), y = parseFloat(dot.style.top);
+    showHalo(x, y);
+    showPointsPop(pts, x, y);
     const fl = document.createElement('div');
     fl.className = 'flash';
+    fl.style.background = THEMES[themeIdx].flash;
     wrap.appendChild(fl);
     setTimeout(() => fl.remove(), 200);
     dot.style.display = 'none';
@@ -213,24 +310,29 @@
     running = false;
     cancelAnimationFrame(rafId);
     dot.style.display = 'none';
-    finalScore.textContent = score;
-    finalScore.style.display = 'block';
-    finalSub.textContent = 'Streak: ' + streak;
-    finalSub.style.display = 'block';
-    startBtn.textContent = 'Play again';
-    overlay.style.display = 'flex';
+    const isNewBest = score > bestScore && score > 0;
+    if (isNewBest) { bestScore = score; localStorage.setItem('dotBest', bestScore); bestValue.textContent = bestScore; }
+    finalScore.textContent     = score;
+    finalScore.style.display   = 'block';
+    finalSub.textContent       = 'Streak: ' + streak;
+    finalSub.style.display     = 'block';
+    newBest.style.display      = isNewBest ? 'block' : 'none';
+    tagline.style.display      = 'none';
+    startBtn.textContent       = 'Play again';
+    overlay.style.display      = 'flex';
   }
 
   startBtn.addEventListener('click', () => {
     score = 0; streak = 0;
-    scoreDisp.textContent = '0';
+    scoreDisp.textContent  = '0';
     streakDisp.textContent = '0';
-    timeDisp.textContent = '5.0';
-    timerBar.style.width = '100%';
-    timerBar.style.background = '#fff';
+    timeDisp.textContent   = '5.0';
+    timerBar.style.width   = '100%';
     finalScore.style.display = 'none';
-    finalSub.style.display = 'none';
-    overlay.style.display = 'none';
+    finalSub.style.display   = 'none';
+    newBest.style.display    = 'none';
+    tagline.style.display    = 'block';
+    overlay.style.display    = 'none';
     running = true;
     startRound();
   });
