@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dot.</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #game-wrap {
+      width: 100vw;
+      height: 100dvh;
+      background: #000;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+    #dot {
+      position: absolute;
+      width: 32px;
+      height: 32px;
+      background: #fff;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+      transition: transform 0.08s;
+    }
+    #dot:active { transform: translate(-50%, -50%) scale(0.85); }
+    #hud {
+      position: absolute;
+      top: 20px;
+      left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 24px;
+      pointer-events: none;
+    }
+    .hud-block { display: flex; flex-direction: column; gap: 2px; }
+    .hud-label { font-size: 11px; color: rgba(255,255,255,0.4); letter-spacing: 0.08em; text-transform: uppercase; }
+    .hud-value { font-size: 24px; font-weight: 500; color: #fff; font-family: monospace; }
+    #timer-bar-wrap {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 4px;
+      background: rgba(255,255,255,0.12);
+    }
+    #timer-bar { height: 100%; background: #fff; width: 100%; transition: background 0.2s; }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    #overlay h1 { color: #fff; font-size: 22px; font-weight: 500; }
+    #overlay .big { font-size: 56px; font-weight: 500; color: #fff; font-family: monospace; margin: 4px 0; }
+    #overlay .sub { font-size: 14px; color: rgba(255,255,255,0.45); margin-bottom: 8px; }
+    #start-btn {
+      background: #fff;
+      color: #000;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 36px;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    #start-btn:active { background: #ddd; }
+    .flash {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.15);
+      pointer-events: none;
+      animation: flashFade 0.18s ease-out forwards;
+    }
+    @keyframes flashFade { from { opacity:1 } to { opacity:0 } }
+    #pts-pop {
+      position: absolute;
+      font-size: 20px;
+      font-weight: 500;
+      color: #fff;
+      pointer-events: none;
+      opacity: 0;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+<div id="game-wrap">
+  <div id="hud">
+    <div class="hud-block">
+      <span class="hud-label">Score</span>
+      <span class="hud-value" id="score-disp">0</span>
+    </div>
+    <div class="hud-block" style="align-items:center">
+      <span class="hud-label">Time</span>
+      <span class="hud-value" id="time-disp">5.0</span>
+    </div>
+    <div class="hud-block" style="align-items:flex-end">
+      <span class="hud-label">Streak</span>
+      <span class="hud-value" id="streak-disp">0</span>
+    </div>
+  </div>
+
+  <div id="dot" style="display:none"></div>
+  <div id="pts-pop"></div>
+  <div id="timer-bar-wrap"><div id="timer-bar"></div></div>
+
+  <div id="overlay">
+    <h1>Dot.</h1>
+    <p class="sub">Tap the dot before time runs out</p>
+    <div class="big" id="final-score" style="display:none"></div>
+    <p class="sub" id="final-sub" style="display:none"></p>
+    <button id="start-btn">Play</button>
+  </div>
+</div>
+
+<script>
+  const wrap = document.getElementById('game-wrap');
+  const dot = document.getElementById('dot');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const scoreDisp = document.getElementById('score-disp');
+  const timeDisp = document.getElementById('time-disp');
+  const streakDisp = document.getElementById('streak-disp');
+  const timerBar = document.getElementById('timer-bar');
+  const finalScore = document.getElementById('final-score');
+  const finalSub = document.getElementById('final-sub');
+  const ptsPop = document.getElementById('pts-pop');
+
+  let score = 0, streak = 0, timeLimit = 5.0, startTime, rafId, running = false;
+  const EDGE = 40;
+
+  function getRand(min, max) { return Math.random() * (max - min) + min; }
+
+  function placeDot() {
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    dot.style.left = getRand(EDGE, W - EDGE) + 'px';
+    dot.style.top = getRand(EDGE + 60, H - EDGE - 20) + 'px';
+    dot.style.display = 'block';
+  }
+
+  function calcTimeLimit() { return Math.max(1.0, 5.0 - streak * 0.18); }
+
+  function showPointsPop(pts, x, y) {
+    ptsPop.textContent = '+' + pts;
+    ptsPop.style.left = (x - 20) + 'px';
+    ptsPop.style.top = (y - 40) + 'px';
+    ptsPop.style.opacity = '1';
+    ptsPop.style.transform = 'translateY(0)';
+    ptsPop.style.transition = 'none';
+    requestAnimationFrame(() => {
+      ptsPop.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+      ptsPop.style.opacity = '0';
+      ptsPop.style.transform = 'translateY(-28px)';
+    });
+  }
+
+  function tick(ts) {
+    if (!running) return;
+    const elapsed = (ts - startTime) / 1000;
+    const remaining = timeLimit - elapsed;
+    const frac = Math.max(0, remaining / timeLimit);
+    timeDisp.textContent = Math.max(0, remaining).toFixed(1);
+    timerBar.style.width = (frac * 100) + '%';
+    timerBar.style.background = frac > 0.4 ? '#fff' : frac > 0.2 ? '#f5c47a' : '#f07c7c';
+    if (remaining <= 0) { endGame(); return; }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startRound() {
+    timeLimit = calcTimeLimit();
+    startTime = null;
+    placeDot();
+    rafId = requestAnimationFrame(ts => { startTime = ts; tick(ts); });
+  }
+
+  function onDotTap(e) {
+    e.stopPropagation();
+    if (!running) return;
+    cancelAnimationFrame(rafId);
+    const now = performance.now();
+    const elapsed = (now - startTime) / 1000;
+    const remaining = Math.max(0, timeLimit - elapsed);
+    const pts = Math.max(1, Math.round(remaining));
+    streak++;
+    score += pts;
+    scoreDisp.textContent = score;
+    streakDisp.textContent = streak;
+    showPointsPop(pts, parseFloat(dot.style.left), parseFloat(dot.style.top));
+    const fl = document.createElement('div');
+    fl.className = 'flash';
+    wrap.appendChild(fl);
+    setTimeout(() => fl.remove(), 200);
+    dot.style.display = 'none';
+    setTimeout(startRound, 120);
+  }
+
+  function endGame() {
+    running = false;
+    cancelAnimationFrame(rafId);
+    dot.style.display = 'none';
+    finalScore.textContent = score;
+    finalScore.style.display = 'block';
+    finalSub.textContent = 'Streak: ' + streak;
+    finalSub.style.display = 'block';
+    startBtn.textContent = 'Play again';
+    overlay.style.display = 'flex';
+  }
+
+  startBtn.addEventListener('click', () => {
+    score = 0; streak = 0;
+    scoreDisp.textContent = '0';
+    streakDisp.textContent = '0';
+    timeDisp.textContent = '5.0';
+    timerBar.style.width = '100%';
+    timerBar.style.background = '#fff';
+    finalScore.style.display = 'none';
+    finalSub.style.display = 'none';
+    overlay.style.display = 'none';
+    running = true;
+    startRound();
+  });
+
+  dot.addEventListener('click', onDotTap);
+  dot.addEventListener('touchstart', e => { e.preventDefault(); onDotTap(e); }, { passive: false });
+</script>
+</body>
+</html>
